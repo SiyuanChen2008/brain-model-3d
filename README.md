@@ -21,7 +21,7 @@ This is a student project. The idea and the decisions were mine. I wanted a deta
 
 I tried the first desktop version and rejected it. It was hard to control, it had too few structures, and the inside could not be seen. I asked for a direct way to look inside and choose a region, and the cutting tools and the list of structures come from that.
 
-I built the model and this website by directing Claude, an AI made by Anthropic, which wrote the code and processed the data from my instructions. The structures it outlined itself are marked in the model and counted below. No anatomist has reviewed the model.
+I built the model and this website by directing Claude, an AI made by Anthropic, which wrote the code and processed the data from my instructions.
 
 ## Limits
 
