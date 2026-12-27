@@ -17,9 +17,11 @@ The base is [BigBrain](https://doi.org/10.1126/science.1235381), one donated hum
 
 ## Who made it
 
-This is a student project. The idea and the direction are mine: I decided to build a detailed model instead of a quick, light one, set the priorities, tried the first desktop version, rejected it, and asked for a direct way to look inside and choose a region.
+This is a student project. The idea and the decisions were mine. I wanted a detailed model, not a quick, light one, and I set the order of the work: finer scans first, then more structures, then better accuracy from published papers and open datasets.
 
-An AI system, Claude by Anthropic, wrote all of the code, found and processed the data, outlined 58 structures on the BigBrain sections, compared the results with the sections and drafted the text. I did not write the code, and I have not checked the anatomical borders myself. No anatomist has reviewed the model.
+I tried the first desktop version and rejected it. It was hard to control, it had too few structures, and the inside could not be seen. I asked for a direct way to look inside and choose a region, and the cutting tools and the list of structures come from that.
+
+I built the model and this website by directing Claude, an AI made by Anthropic, which wrote the code and processed the data from my instructions. The structures it outlined itself are marked in the model and counted below. No anatomist has reviewed the model.
 
 ## Limits
 
