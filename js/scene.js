@@ -8,7 +8,7 @@ const OFF = () => new THREE.Vector4(0, 0, 0, -1);  // a plane that removes nothi
 export const BASIS_COLOUR = { spec: '#7fd6a2', own: '#7fa9ff', avg: '#ffab6b', other: '#ff86a6' };
 
 const VERT = /* glsl */`
-attribute vec4 pos; attribute vec4 nrm; attribute vec3 tint;
+attribute vec4 pos; attribute vec4 nrm; attribute vec3 tint; invariant gl_Position;
 uniform sampler2D uPal; uniform float uAreas, uAreaSel;
 varying vec3 vP, vN, vC, vE; varying vec4 vArea; varying float vAO, vSel; flat varying float vA;
 void main(){
@@ -20,9 +20,16 @@ void main(){
 }`;
 // a point is cut away when it lies beyond all three planes at once
 const CLIP = /* glsl */`
+#ifdef CUT
 uniform vec4 uCut[3]; uniform float uCutOn;
 bool beyond(vec3 p, vec4 c){ return dot(p, c.xyz) > c.w; }
-void clipCut(vec3 p){ if (uCutOn > .5 && beyond(p, uCut[0]) && beyond(p, uCut[1]) && beyond(p, uCut[2])) discard; }`;
+void clipCut(vec3 p){ if (uCutOn > .5 && beyond(p, uCut[0]) && beyond(p, uCut[1]) && beyond(p, uCut[2])) discard; }
+#else
+void clipCut(vec3 p){}
+#endif
+`;
+const DEPTH = /* glsl */`precision highp float; varying vec3 vP; ${CLIP}
+void main(){ clipCut(vP); gl_FragColor = vec4(1.); }`;
 const FRAG = /* glsl */`
 precision highp float;
 varying vec3 vP, vN, vC, vE; varying vec4 vArea; varying float vAO, vSel;
@@ -101,9 +108,10 @@ export class BrainScene {
     this.scene = new THREE.Scene(); this.camera = new THREE.PerspectiveCamera(28, 1, 5, 2000); this.camera.position.set(-260, 120, 330); this.target = new THREE.Vector3();
     this.items = new Map(this.model.items.map((it, i) => [it.id, Object.assign(it, { num: i + 1 })])); this.byNum = [null, ...this.model.items];
     this.meshes = new Map(); this.packs = new Map(); this.visible = new Set(); this.selected = new Set();
-    this.cuts = {}; this.cutDeep = false; this.areas = false; this.cortex = 'solid'; this.bySource = false; this.sliceColour = false; this.hovered = null;
+    this.cuts = {}; this.light = false; this.cutDeep = false; this.areas = false; this.cortex = 'solid'; this.bySource = false; this.sliceColour = false; this.hovered = null;
     this.shared = { uCut: { value: [OFF(), OFF(), OFF()] }, uHi: { value: new THREE.Color('#ffd34d') }, uPal: { value: this.#palette() } };
     this.pickTarget = new THREE.WebGLRenderTarget(1, 1); this.slices = {}; this.slicePacks = {};
+    this.renderer.setOpaqueSort((a, b) => a.renderOrder - b.renderOrder || (a.object.userData.near ?? 0) - (b.object.userData.near ?? 0) || a.id - b.id); // nearest first: what lies behind is then skipped
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), 3));
     const col = h => { const c = parseInt(h.slice(1), 16); return new THREE.Vector3(c >> 16, c >> 8 & 255, c & 255).divideScalar(255); };
     this.back = new THREE.Mesh(g, new THREE.ShaderMaterial({ vertexShader: BVERT, fragmentShader: BFRAG, uniforms: { uIn: { value: col('#43294f') }, uOut: { value: col('#1e1024') }, uAsp: { value: 1 } }, depthTest: false, depthWrite: false }));
@@ -126,6 +134,15 @@ export class BrainScene {
     })().catch(e => { this.packs.delete(name); throw e; }));
     return this.packs.get(name);
   }
+  /** triangles for drawing while the picture moves: a tenth of the full number, over the same points */
+  async loadLight() { this.lightBuf = new Uint8Array(await this.load('data/light.bin')); for (const m of this.meshes.values()) this.#lighter(m); if (this.light) this.#swap(true); }
+  #lighter(mesh) {
+    const d = mesh.userData, { it } = d; if (!it.l || !this.lightBuf || d.geo[1] !== d.geo[0]) return; const [ni, o, n] = it.l, big = it.m[0] > 65535, ix = new Uint8Array(ni * (big ? 4 : 2)); this.decoder.decodeIndexBuffer(ix, ni, big ? 4 : 2, this.lightBuf.subarray(o, o + n));
+    const g = d.geo[0], l = new THREE.BufferGeometry(); for (const k in g.attributes) l.setAttribute(k, g.attributes[k]); l.setIndex(new THREE.BufferAttribute(big ? new Uint32Array(ix.buffer) : new Uint16Array(ix.buffer), 1)); l.boundingBox = g.boundingBox; l.boundingSphere = g.boundingSphere; d.geo[1] = l;
+  }
+  /** full or light triangles */
+  setLight(on) { if (on === this.light) return; this.light = on; this.#swap(on); for (const m of this.meshes.values()) for (const x of [...m.userData.mats, m.userData.pre?.material]) if (x) x.side = on ? THREE.FrontSide : THREE.DoubleSide; }
+  #swap(on, keep) { for (const m of this.meshes.values()) { const d = m.userData, g = d.geo[on && d.it.g !== keep ? 1 : 0]; m.geometry = g; d.ghost.geometry = g; if (d.pre) d.pre.geometry = g; } }
   #build(it, buf) {
     const [nv, ni, off, len] = it.m, D = this.decoder; let o = off;
     const take = n => { const s = buf.subarray(o, o + n); o += n; return s; };
@@ -144,17 +161,18 @@ export class BrainScene {
     const S = this.shared, folded = it.g === 'cortex' || it.id === 'cb_cortex', u = {
       uCut: S.uCut, uHi: S.uHi, uPal: S.uPal, uAreaSel: { value: 0 }, uCutOn: { value: 0 }, uColor: { value: new THREE.Color(it.c) }, uTint: { value: col ? 1 : 0 },
       uAlpha: { value: 1 }, uGlass: { value: 0 }, uSel: { value: 0 }, uDim: { value: 0 }, uAreas: { value: 0 }, uGloss: { value: it.g === 'art' ? .5 : folded ? .20 : .26 }, uFold: { value: folded ? .85 : .35 }, uId: { value: it.num } };
-    const mat = new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: FRAG, uniforms: u, side: THREE.DoubleSide });
-    const mesh = new THREE.Mesh(g, mat); mesh.matrixAutoUpdate = false; mesh.visible = false;
-    Object.assign(mesh.userData, { it, mat, own: new THREE.Color(it.c), src: new THREE.Color(BASIS_COLOUR[this.basis(it)]), tint: col ? 1 : 0, pick: new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: PICK, uniforms: u, side: THREE.DoubleSide }) });
+    const made = CUT => new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: FRAG, uniforms: u, side: THREE.DoubleSide, defines: CUT ? { CUT } : {} }), mats = [made(0), made(1)];
+    const mesh = new THREE.Mesh(g, mats[0]); mesh.matrixAutoUpdate = false; mesh.visible = false;
+    Object.assign(mesh.userData, { it, uni: u, mats, folded, geo: [g, g], own: new THREE.Color(it.c), src: new THREE.Color(BASIS_COLOUR[this.basis(it)]), tint: col ? 1 : 0, pick: new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: PICK, uniforms: u, side: THREE.DoubleSide, defines: { CUT: 1 } }) });
     this.scene.add(mesh); this.meshes.set(it.id, mesh);
     // when selected, the part hidden behind other structures shines through
-    const ghost = new THREE.Mesh(g, new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: FRAG, uniforms: { ...u, uAlpha: { value: .55 } }, side: THREE.FrontSide, transparent: true, depthWrite: false, depthFunc: THREE.GreaterDepth }));
+    const ghost = new THREE.Mesh(g, new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: FRAG, uniforms: { ...u, uAlpha: { value: .55 } }, defines: { CUT: 1 }, side: THREE.FrontSide, transparent: true, depthWrite: false, depthFunc: THREE.GreaterDepth }));
     ghost.renderOrder = 1; ghost.matrixAutoUpdate = false; ghost.visible = false; mesh.userData.ghost = ghost; this.scene.add(ghost);
-    if (it.g === 'cortex') { // depth pass so that glass shows only its nearest surface
-      const pre = new THREE.Mesh(g, new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: FRAG, uniforms: u, side: THREE.DoubleSide, colorWrite: false, transparent: true }));
+    if (it.g === 'cortex') { // depth first, so that glass shows only its nearest surface
+      const pre = new THREE.Mesh(g, new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: DEPTH, uniforms: u, side: THREE.DoubleSide, colorWrite: false, transparent: true, defines: { CUT: 1 } }));
       pre.renderOrder = 10; pre.matrixAutoUpdate = false; pre.visible = false; mesh.userData.pre = pre; this.scene.add(pre);
     }
+    this.#lighter(mesh); if (this.light) { this.light = false; this.setLight(true); }
   }
   get cutAxes() { return Object.keys(this.cuts); }
   /** push the state into the meshes */
@@ -162,19 +180,19 @@ export class BrainScene {
     const axes = this.cutAxes, P = this.shared.uCut.value; ['x', 'y', 'z'].forEach((a, i) => { const c = this.cuts[a]; P[i].copy(OFF()); if (c) { P[i].setComponent(i, c.keep); P[i].w = c.keep * c.mm; } });
     const areaSel = {}; for (const id of this.selected) { const it = this.items.get(id); if (it?.area) areaSel[it.on] = it.area; }
     for (const [id, m] of this.meshes) {
-      const it = m.userData.it, U = m.userData.mat.uniforms, pial = id.startsWith('cx_L0'), outer = it.g === 'cortex', sel = this.selected.has(id), glass = pial && this.cortex === 'glass';
+      const d = m.userData, it = d.it, U = d.uni, pial = id.startsWith('cx_L0'), outer = it.g === 'cortex', sel = this.selected.has(id), glass = pial && this.cortex === 'glass';
       m.visible = this.visible.has(id) && !(pial && this.cortex === 'off') && !(id === 'cb_white' && !axes.length && !sel && this.visible.has('cb_cortex'));
       U.uSel.value = sel ? 1 : id === this.hovered ? .28 : 0;
       U.uCutOn.value = axes.length && (outer || id === 'cb_cortex' || id === 'cb_white' || this.cutDeep) ? 1 : 0;
       U.uAreas.value = pial && this.areas && !this.bySource ? 1 : 0; U.uAreaSel.value = areaSel[id] ?? 0; U.uGlass.value = glass ? 1 : 0;
       const src = this.bySource && !pial; U.uColor.value.copy(src ? m.userData.src : m.userData.own); U.uTint.value = src ? 0 : m.userData.tint;
-      const mat = m.userData.mat, tr = glass || sel; if (mat.transparent !== tr) { mat.transparent = tr; mat.needsUpdate = true; } mat.depthWrite = !glass;
-      m.renderOrder = glass ? 11 : sel ? 2 : 0; m.userData.ghost.visible = m.visible && sel && !outer && !(this.cutDeep && axes.length); if (m.userData.pre) m.userData.pre.visible = m.visible && glass;
+      const cut = U.uCutOn.value, tr = glass || sel, mat = m.material = d.mats[cut]; if (mat.transparent !== tr) { mat.transparent = tr; mat.needsUpdate = true; } mat.depthWrite = !glass; if (d.pre) d.pre.visible = m.visible && glass;
+      m.renderOrder = glass ? 11 : sel ? 2 : 0; m.userData.ghost.visible = m.visible && sel && !outer && !(this.cutDeep && axes.length);
     }
     for (const a in this.slices) { const s = this.slices[a], o = axes.filter(b => b !== a); s.mesh.visible = !!this.cuts[a] && s.ready; o.length = 2; [0, 1].forEach(i => s.uni.uOther.value[i].copy(o[i] ? P[AXES[o[i]]] : OFF())); }
     this.#lut(); this.dirty();
   }
-  hover(id) { if (id === this.hovered) return; this.hovered = id; for (const [k, m] of this.meshes) if (!this.selected.has(k)) m.userData.mat.uniforms.uSel.value = k === id ? .28 : 0; this.dirty(true); }
+  hover(id) { if (id === this.hovered) return; this.hovered = id; for (const [k, m] of this.meshes) if (!this.selected.has(k)) m.userData.uni.uSel.value = k === id ? .28 : 0; this.dirty(true); }
   // ---- tissue sections --------------------------------------------------
   sliceList(axis) { return this.model.slices.axes[axis].n; }
   sliceMM(axis, k) { const s = this.model.slices; return s.origin[AXES[axis]] + (k + .5) * s.sp; }
@@ -244,12 +262,12 @@ export class BrainScene {
   // ---- picking ------------------------------------------------------------
   /** draw structure numbers instead of colours into a small picture; returns RGBA bytes, bottom row first */
   #ids(target, w, h, view) {
-    const cam = this.camera, r = this.renderer, old = r.getClearColor(new THREE.Color()), oa = r.getClearAlpha(), hid = [this.back].filter(m => m.visible); this.back.visible = false;
+    const cam = this.camera, r = this.renderer, old = r.getClearColor(new THREE.Color()), oa = r.getClearAlpha(), hid = [this.back].filter(m => m.visible); this.back.visible = false; this.#swap(true, 'tract'); // light meshes tell the names just as well, but thinned-out fibres don't
     cam.setViewOffset(...view); r.setClearColor(0, 0); r.setRenderTarget(target);
-    for (const m of this.meshes.values()) { const d = m.userData; m.material = d.pick; for (const x of [d.ghost, d.pre]) if (x?.visible) { x.visible = false; hid.push(x); } if (m.visible && d.mat.uniforms.uGlass.value) { m.visible = false; hid.push(m); } }
+    for (const m of this.meshes.values()) { const d = m.userData; d.now = m.material; m.material = d.pick; for (const x of [d.ghost, d.pre]) if (x?.visible) { x.visible = false; hid.push(x); } if (m.visible && d.uni.uGlass.value) { m.visible = false; hid.push(m); } }
     const S = Object.values(this.slices); for (const s of S) { s.uni.uPick.value = 1; s.mesh.material.transparent = false; }
     r.clear(); r.render(this.scene, cam); const px = new Uint8Array(w * h * 4); r.readRenderTargetPixels(target, 0, 0, w, h, px);
-    for (const m of this.meshes.values()) m.material = m.userData.mat; for (const s of S) { s.uni.uPick.value = 0; s.mesh.material.transparent = true; } hid.forEach(m => { m.visible = true; });
+    for (const m of this.meshes.values()) m.material = m.userData.now; this.#swap(this.light); for (const s of S) { s.uni.uPick.value = 0; s.mesh.material.transparent = true; } hid.forEach(m => { m.visible = true; });
     r.setRenderTarget(null); r.setClearColor(old, oa); this.#window(); return px;
   }
   #name(r, g, b) {
@@ -271,5 +289,8 @@ export class BrainScene {
   /** move the picture so that panels do not cover it: [left px, up px, width, height] */
   offset(o) { this.off = o; this.#window(); this.dirty(); }
   #window() { const o = this.off; if (o?.[0] || o?.[1]) this.camera.setViewOffset(o[2], o[3], o[0], o[1], o[2], o[3]); else this.camera.clearViewOffset(); }
-  render() { this.back.material.uniforms.uAsp.value = this.camera.aspect; this.camera.lookAt(this.target); this.renderer.render(this.scene, this.camera); }
+  render() {
+    const c = this.camera.position; for (const m of this.meshes.values()) if (m.visible) { const b = m.geometry.boundingSphere; m.userData.near = b.center.distanceTo(c) - (m.userData.folded ? b.radius : 0); }
+    this.back.material.uniforms.uAsp.value = this.camera.aspect; this.camera.lookAt(this.target); this.renderer.render(this.scene, this.camera);
+  }
 }

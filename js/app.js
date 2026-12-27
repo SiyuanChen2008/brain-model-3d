@@ -1,7 +1,7 @@
 // Page logic: loading, views, tour, cuts, name labels, selection, panels.
 import * as THREE from 'three';
 import { OrbitControls } from './vendor/OrbitControls.js';
-import { AXES, BASIS_COLOUR, BrainScene } from './scene.js';
+import { AXES, BASIS_COLOUR, BrainScene } from './scene.js?v=2';
 import { layout, paint } from './labels.js';
 import { TOUR, VIEWS } from './views.js';
 
@@ -58,19 +58,22 @@ async function decoder() {
   catch { const { MeshoptDecoder } = await import('./vendor/meshopt_decoder_plain.js'); await MeshoptDecoder.ready; return MeshoptDecoder; } // where WebAssembly is switched off
 }
 
+/** what the browser says it draws with */
+const chip = r => { try { const g = r.getContext(), x = g.getExtension('WEBGL_debug_renderer_info'); return String(g.getParameter(x ? x.UNMASKED_RENDERER_WEBGL : g.RENDERER)); } catch { return ''; } };
+
 // ---- start -----------------------------------------------------------------
 export async function start(env = {}) {
   const stage = $('stage'), canvas = $('view'); let renderer;
   try { renderer = env.renderer ?? new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' }); }
   catch { status(''); document.body.classList.add('flat'); $('nogl').hidden = false; return; }
-  const model = await (await fetch('data/model.json')).json(); window.__model = model;
+  const model = await (await fetch('data/model.json?v=2')).json(); window.__model = model;
   renderer.outputColorSpace = THREE.LinearSRGBColorSpace; renderer.setClearColor(new THREE.Color().setRGB(37 / 255, 20 / 255, 44 / 255), 1);
   let dirty = true, stale = true, moved = 0, go2 = null;
   const later = new Promise(r => { go2 = r; });
   const S = new BrainScene({ renderer, model, later, load: env.load ?? load, part: env.part ?? part, image: env.image ?? image, inflate: env.inflate ?? inflate, decoder: env.decoder ?? await decoder(), dirty: quiet => { dirty = true; if (!quiet) { stale = true; moved = performance.now(); } }, failed: e => { status('A section did not load. Check the connection and try again.'); console.error(e); } });
-  const ctl = new OrbitControls(S.camera, canvas); ctl.target = S.target; ctl.enableDamping = !still; ctl.dampingFactor = .12; ctl.rotateSpeed = .8; ctl.minDistance = 24; ctl.maxDistance = 900; ctl.zoomSpeed = .9; ctl.zoomToCursor = true;
+  const ctl = new OrbitControls(S.camera, canvas); ctl.target = S.target; ctl.enableDamping = !still; ctl.rotateSpeed = 1; ctl.minDistance = 24; ctl.maxDistance = 900; ctl.zoomSpeed = .9; ctl.zoomToCursor = true;
   ctl.minPolarAngle = .002; ctl.maxPolarAngle = Math.PI - .002;
-  ctl.addEventListener('change', () => { S.dirty(); }); ctl.addEventListener('start', () => { fly = sway = null; });
+  ctl.addEventListener('change', () => { S.dirty(); }); ctl.addEventListener('start', () => { fly = sway = null; held = true; }); ctl.addEventListener('end', () => { held = false; });
   for (const t of ['click', 'wheel']) document.addEventListener(t, e => { if (e.target !== $('tour-next')) $('hint').hidden = true; }, { passive: true });
   canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); status('The 3D view stopped. Reload the page to go on.'); });
 
@@ -83,12 +86,16 @@ export async function start(env = {}) {
   };
   const fit = () => { const f = free(); return Math.max(.90 / Math.max(.4, (f.h - f.b - f.t * .5) / f.h), 1.32 / S.camera.aspect * (f.small ? .93 : 1)); };
   const aside = () => { const f = free(); S.offset([Math.round(Math.min(f.r / 2, Math.max(0, f.w - 620) / 3)), Math.round((f.b - f.t * .5) / 2), f.w, f.h]); };
-  let dpr = 1;
-  const size = () => { dpr = Math.min(window.devicePixelRatio || 1, 2); renderer.setPixelRatio(dpr); renderer.setSize(stage.clientWidth || 800, stage.clientHeight || 600, false); S.camera.aspect = (stage.clientWidth || 800) / (stage.clientHeight || 600); S.camera.updateProjectionMatrix(); aside(); };
+  // While the picture moves it is drawn with light meshes and fewer points, so that it follows the hand; a moment after it stops it is drawn in full.
+  const RATIO = [1.5, 1.25, 1, .75, .5], SOFT = /swiftshader|llvmpipe|softpipe|basic render|software/i.test(chip(renderer)); // SOFT: the browser draws without the graphics card
+  let dpr = 1, held = false, quick = false, level = SOFT ? 4 : touch ? 1 : 0, late = 0, soon = 0, last = 0, before = 0, seen = null, turned = -1e9, stepped = -1e9;
+  const ratio = () => quick ? Math.min(dpr, RATIO[level]) : dpr;
+  const tune = () => { S.setLight(quick); if (renderer.getPixelRatio() !== ratio()) renderer.setPixelRatio(ratio()); };
+  const size = () => { dpr = Math.min(window.devicePixelRatio || 1, 2); renderer.setPixelRatio(ratio()); renderer.setSize(stage.clientWidth || 800, stage.clientHeight || 600, false); S.camera.aspect = (stage.clientWidth || 800) / (stage.clientHeight || 600); S.camera.updateProjectionMatrix(); aside(); };
   new ResizeObserver(size).observe(stage); size();
 
   // ---- camera ------------------------------------------------------------------
-  let fly = null, sweep = null, sway = null, slow = 0, last = 0;
+  let fly = null, sweep = null, sway = null;
   const pose = () => new THREE.Spherical().setFromVector3(S.camera.position.clone().sub(S.target));
   function go({ dir, dist, at = [0, 0, 0] }, ms = 900, exact) {
     const from = pose(), to = new THREE.Spherical().setFromVector3(new THREE.Vector3(...dir)); to.radius = clamp(dist * (exact ? 1 : fit()), 24, 900); to.phi = clamp(to.phi, .003, Math.PI - .003);
@@ -99,18 +106,29 @@ export async function start(env = {}) {
     if (fly) {
       const f = fly, u = f.ms ? Math.min(1, (now - f.t0) / f.ms) : 1, e = ease(Math.max(u, 0));
       const sp = new THREE.Spherical(f.from.radius * (f.to.radius / f.from.radius) ** e, f.from.phi + (f.to.phi - f.from.phi) * e, f.from.theta + f.d * e);
-      S.target.lerpVectors(f.a, f.b, e); S.camera.position.setFromSpherical(sp).add(S.target); if (u >= 1) fly = null; S.dirty();
+      S.target.lerpVectors(f.a, f.b, e); S.camera.position.setFromSpherical(sp).add(S.target); if (u >= 1) fly = null; if (!f.ms) seen = null; S.dirty();
     } else if (sway) { // one slow swing at the start shows that the picture can be turned
       const u = (now - sway.t0) / sway.ms; if (u > 0) { const p = sway.p.clone(); p.theta += .20 * Math.sin(Math.PI * 2 * Math.min(u, 1)) * (1 - .3 * u); S.camera.position.setFromSpherical(p).add(S.target); S.dirty(); if (u >= 1) sway = null; }
-    } else ctl.update();
+    } else glide(now);
     if (sweep) { const s = sweep, u = Math.min(1, (now - s.t0) / s.ms), e = ease(Math.max(u, 0)); if (u >= 1) { sweep = null; S.setCuts(s.close ? [] : s.list); s.done(); } else S.setCuts(s.list.map((c, i) => { const mm = s.from[i] + (s.to[i] - s.from[i]) * e; return { ...c, mm, index: S.nearest(c.axis, mm) }; })); syncCut(); }
-    if (dirty) {
-      const moving = fly || sweep || now - moved < 60;
-      if (moving && last) { slow = now - last > 45 ? slow + 1 : Math.max(0, slow - .5); if (slow > 8 && renderer.getPixelRatio() > 1) renderer.setPixelRatio(1); } // slow machines: fewer points while it moves
-      last = moving ? now : 0; if (!moving && renderer.getPixelRatio() !== dpr) renderer.setPixelRatio(dpr);
-      dirty = false; S.render(); compass(); scale(); if (stale && $('labels').classList.contains('on')) { $('labels').classList.remove('on'); $('lines').classList.remove('on'); }
-    } else last = 0;
-    if (stale && !fly && !sweep && now - moved > 220) { stale = false; if (renderer.getPixelRatio() !== dpr) { renderer.setPixelRatio(dpr); S.render(); } name(); }
+    watch(now); if (dirty) { dirty = false; tune(); S.render(); compass(); scale(); if (stale && $('labels').classList.contains('on')) { $('labels').classList.remove('on'); $('lines').classList.remove('on'); } }
+    if (stale && !quick && !fly && !sweep && now - moved > 220) { stale = false; name(); }
+  }
+  /** the turn follows the mouse at once and runs out softly, in the same time on fast and slow machines */
+  function glide(now) {
+    const dt = clamp(now - before, 8, 250); before = now; ctl.dampingFactor = SOFT || level > 3 ? 1 : 1 - Math.exp(-dt / 40);
+    const d = ctl._sphericalDelta; if (!held && ctl.enableDamping && Math.abs(d.theta) + Math.abs(d.phi) < 4e-4) ctl.dampingFactor = 1; // the rest is under half a point on the screen
+    ctl.update();
+  }
+  /** is the view on the move? and how fast can this machine draw it? */
+  function watch(now) {
+    const c = S.camera.position, t = S.target, k = [c.x, c.y, c.z, t.x, t.y, t.z], m = Object.values(S.cuts).map(c => c.mm), far = seen && Math.hypot(...k.map((v, i) => v - seen.k[i])) > 1e-4, cut = seen && m.length === seen.m.length && m.some((v, i) => v !== seen.m[i]); seen = { k, m };
+    const drag = cut && now - stepped < 250; if (cut) stepped = now; // one step to the next section is drawn in full, dragging through many is not
+    if (far || drag || fly && fly.ms || sweep) turned = now; const go = now - turned < (held ? 500 : SOFT || level > 3 ? 350 : 170);
+    if (go !== quick) { quick = go; last = 0; late = soon = 0; dirty = true; }
+    if (!quick || !dirty) { last = 0; return; }
+    if (last) { const ms = now - last; late = ms > 120 ? 4 : ms > 38 ? late + 1 : Math.max(0, late - .5); soon = ms < 19 ? soon + 1 : 0; if (late >= 4 && level < RATIO.length - 1) { const r = ratio(); do level++; while (level < RATIO.length - 1 && ratio() === r); late = soon = 0; } else if (soon > 240 && level > 0 && !SOFT) { level--; soon = 0; } }
+    last = now;
   }
 
   // ---- name labels -------------------------------------------------------------
@@ -118,7 +136,7 @@ export async function start(env = {}) {
   const wide = t => { if (!ink?.measureText) return t.length * 7.3; ink.font = '500 14px "Atkinson Hyperlegible Next", system-ui, sans-serif'; return ink.measureText(t).width; };
   function name() {
     if (!names || !document.body.classList.contains('ready') || phone() && sheet === 'parts') { paint([], $('labels'), $('lines')); return; }
-    const f = free(), m = S.map(f.w, f.h, clamp(Math.round(f.w / 5), 80, 260)); dirty = true;
+    const f = free(), m = S.map(f.w, f.h, clamp(Math.round(f.w / 5), 80, 260));
     const area = { l: 10, t: f.small ? f.t + 6 : 66, r: f.w - f.r - 10, b: f.h - f.b - 12 };
     const p = stage.getBoundingClientRect(), q = $('compass').getBoundingClientRect(), off = q.width ? { l: q.left - p.left - 4, t: q.top - p.top, r: q.right - p.left + 4, b: q.bottom - p.top } : null;
     const L = layout(m, { w: f.w, h: f.h, area, off, max: f.small ? (area.b - area.t < 330 ? 4 : 6) : area.b - area.t < 380 ? 7 : 10, gap: f.small ? 31 : 32, group: id => S.items.get(id)?.g ?? '', keep: S.selected, wide, close: pose().radius < 190, small: f.small, skip: p => p.slice && mode === 'c' && S.items.get(p.id)?.g === 'areas' });
@@ -216,13 +234,13 @@ export async function start(env = {}) {
   canvas.addEventListener('pointerdown', e => { down = [e.clientX, e.clientY]; tip.hidden = true; });
   canvas.addEventListener('pointerup', e => {
     if (!down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 7) { down = null; return; } down = null;
-    const p = S.pick(...at(e)); dirty = true; if (!p) return select([]);
+    const p = S.pick(...at(e)); if (!p) return select([]);
     if (p.id) select([p.id], false, p); else { S.selected = new Set(); sync(); S.refresh(); card([], p); }
   });
   canvas.addEventListener('pointermove', e => {
-    if (e.pointerType !== 'mouse' || down || e.buttons || fly || sweep) return; const now = performance.now(); if (now - hoverT < 80) return; hoverT = now;
-    const a = at(e), p = S.pick(...a); dirty = true; canvas.style.cursor = p ? 'pointer' : ''; tip.hidden = !p; if (p) { tip.textContent = p.name + (p.side ? `, ${SIDE[p.side]}` : ''); tip.style.transform = `translate(${Math.min(a[0] + 14, a[2] - 230)}px, ${Math.max(a[1] - 34, 6)}px)`; }
-    S.hover(p?.id && !p.slice && !p.id.startsWith('cx_L0') ? p.id : null);
+    if (e.pointerType !== 'mouse' || down || e.buttons || fly || sweep || quick) return; const now = performance.now(); if (now - hoverT < 80) return; hoverT = now;
+    const a = at(e), p = S.pick(...a); canvas.style.cursor = p ? 'pointer' : ''; tip.hidden = !p; if (p) { tip.textContent = p.name + (p.side ? `, ${SIDE[p.side]}` : ''); tip.style.transform = `translate(${Math.min(a[0] + 14, a[2] - 230)}px, ${Math.max(a[1] - 34, 6)}px)`; }
+    if (!SOFT) S.hover(p?.id && !p.slice && !p.id.startsWith('cx_L0') ? p.id : null);
   });
   canvas.addEventListener('pointerleave', () => { tip.hidden = true; S.hover(null); });
   canvas.addEventListener('dblclick', e => {
@@ -320,7 +338,7 @@ export async function start(env = {}) {
     const f = { '[': () => nudge(-1), ']': () => nudge(1), l: () => setNames(!names), r: reset, s: () => source(!S.bySource), t: () => tour(0), f: () => document.fullscreenEnabled && full(), '?': () => helpOpen(true), '/': () => { if (phone()) open('parts'); $('find').focus(); } }[e.key.length === 1 ? e.key.toLowerCase() : e.key];
     if (f) { e.preventDefault(); f(); }
   });
-  const hint = () => { $('hint').textContent = touch ? 'Drag to turn. Pinch to zoom. Tap a part for its name.' : 'Drag to turn. Scroll to zoom. Click a part for its name.'; $('hint').hidden = !$('card').hidden; };
+  const hint = () => { $('hint').classList.toggle('long', SOFT); $('hint').textContent = SOFT ? 'This browser is not using the graphics card, so the brain turns less smoothly. Switching on graphics acceleration in the browser settings helps.' : touch ? 'Drag to turn. Pinch to zoom. Tap a part for its name.' : 'Drag to turn. Scroll to zoom. Click a part for its name.'; $('hint').hidden = !$('card').hidden; };
 
   // ---- go ----------------------------------------------------------------------------------
   build(); syncCut(); sync(); document.body.dataset.sheet = '';
@@ -329,7 +347,7 @@ export async function start(env = {}) {
   if (first !== VIEWS[0]) $('poster').hidden = true;
   const step0 = h => { const m = /^tour(?:-([1-6]))?$/.exec(h); return m ? (m[1] ?? 1) - 1 : -1; }; // #tour, or #tour-4 for one of its steps
   addEventListener('hashchange', () => { const h = location.hash.slice(1), v = VIEWS.find(v => v.id === h); if (step0(h) >= 0) tour(step0(h)); else if (v) view(v); });
-  status('Loading the model', 0); const shown = view(first); fly = null; S.dirty(); await shown;
+  status('Loading the model', 0); S.loadLight().catch(() => {}); const shown = view(first); fly = null; S.dirty(); await shown;
   document.body.classList.add('ready'); status(''); stale = true; $('tourgo').disabled = false; quietly = true;
   (function loop(now) { step(now ?? performance.now()); requestAnimationFrame(loop); })();
   if (step0(named) >= 0) tour(step0(named)); else { hint(); if (first === VIEWS[0] && !still) sway = { p: pose(), t0: performance.now() + 700, ms: 3200 }; }
