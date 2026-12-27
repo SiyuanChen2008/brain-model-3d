@@ -1,48 +1,56 @@
-# 数据来源和许可
+# Data sources and licences
 
-本模型由两套真实解剖数据合成，整体按 **CC BY-NC-SA 4.0** 提供，**仅限非商业用途**（BigBrain 许可要求：署名、非商业、相同方式共享）。
+This model is built from open datasets made by other people. The data were changed for this project: turned into surfaces, fitted to the BigBrain brain where needed, simplified, cut into sections, recoloured and compressed. The authors of the data have not endorsed this project.
 
-## BigBrain（大脑皮层、大脑白质、小脑）
+The combined model is shared under [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/).
 
-- 来源：BigBrain Project，BigBrainRelease.2015，<https://ftp.bigbrainproject.org/bigbrain-ftp/BigBrainRelease.2015/>
-- 许可：CC BY-NC-SA 4.0（<https://ftp.bigbrainproject.org/bigbrain-ftp/License.txt>）。站点说明写明“仅供研究用途，未经书面同意不得商用”。
-- 引用：Amunts K, Lepage C, Borgeat L, et al. BigBrain: An ultrahigh-resolution 3D human brain model. *Science* 2013;340(6139):1472–1475. <https://doi.org/10.1126/science.1235381>
-- 用到的文件：
-  - `3D_Surfaces/Apr7_2016/gii/gray_{left,right}_327680.surf.gii`（软脑膜面，每半球 16 万顶点）
-  - `3D_Surfaces/Apr7_2016/gii/white_{left,right}_327680.surf.gii`（白质面）
-  - `3D_Classified_Volumes/Histological_Space/nii/full_cls_200um_9classes.nii.gz` 与 `hemispheres_mask_200um.nii.gz`（200 µm 组织分类，用于提取小脑表面和配准）
-- 这是一名 65 岁男性捐献者的大脑，经 7404 张组织切片三维重建。它是单个个体，有切片带来的细小不规则。
-- 我们的改动：坐标换算到米；皮层面 Taubin 平滑 2 次后简化到每半球 26 万三角形；按 BodyParts3D 的脑回划分给每个顶点标名字并拆成 18 个命名脑回；小脑由分类体素（扣除脑干，并补上小脑和脑干之间同属后颅窝组织的体素）高斯平滑后用 marching cubes 提面，简化到 60 万三角形；烘焙环境光遮蔽；量化压缩。
+| Source | Credit | Used for | Licence |
+| --- | --- | --- | --- |
+| [BigBrain](https://doi.org/10.1126/science.1235381) | Amunts K. et al. 2013. BigBrain: an ultrahigh-resolution 3D human brain model. Science 340, 1472–1475. Data: BigBrain Project, Forschungszentrum Jülich and Montreal Neurological Institute | Tissue sections, cerebellum, ventricles | [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/) |
+| [BigBrain cortical layers](https://doi.org/10.1371/journal.pbio.3000678) | Wagstyl K. et al. 2020. BigBrain 3D atlas of cortical layers. PLOS Biology 18, e3000678 | Brain surface and white matter surface | [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/) |
+| [Hippocampal subfields](https://doi.org/10.1016/j.neuroimage.2019.116328) | DeKraker J. et al. 2020. Hippocampal morphology and cytoarchitecture in the 3D BigBrain. NeuroImage 206, 116328 | Subfields of the hippocampus | [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/) |
+| [Subcortical labels on BigBrain](https://doi.org/10.1038/s41597-019-0217-0) | Xiao Y. et al. 2019. An accurate registration of the BigBrain dataset with the MNI PD25 and ICBM152 atlases. Scientific Data 6, 210 | Basal ganglia, thalamus, amygdala, subthalamic nucleus, substantia nigra | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| [Amygdala maps](https://doi.org/10.25493/TKTP-7NR) | Schiffer C., Kedo O., Amunts K., Dickscheid T. EBRAINS | Nuclei of the amygdala | [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/) |
+| [Lateral geniculate body maps](https://doi.org/10.25493/33MJ-0RM) | Brandstetter A. et al. EBRAINS | Six layers of the lateral geniculate body | [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/) |
+| [Medial geniculate body maps](https://doi.org/10.25493/PNY0-NCW) | Schiffer C. et al. EBRAINS | Three divisions of the medial geniculate body | [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/) |
+| [Julich-Brain cortical maps on BigBrain](https://ebrains.eu) | 27 datasets by Amunts K. and colleagues, EBRAINS, listed below | 27 cortical areas on each side | [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/) |
+| [Morel atlas of the thalamus](https://doi.org/10.5281/zenodo.13918589) | Jakab A., Blanc R., Székely G. Digital version of the Morel atlas | Thalamic nuclei | [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/) |
+| [Atlas of the thalamic reticular nucleus](https://doi.org/10.5281/zenodo.20446658) | Kotwicka Z., Gulban O. F., Dowdle L., Auksztulewicz R., Moerel M. | Thalamic reticular nucleus | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| [Harvard Ascending Arousal Network Atlas v2.0](https://doi.org/10.5281/zenodo.8161638) | Edlow B. L., Kinney H. C. | Brainstem nuclei | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
+| [ENIGMA fibre tract atlas](https://doi.org/10.5281/zenodo.19656193) | Ba Gari I. et al. Based on Human Connectome Project data (HCP-1065) | Fibre tracts | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| [PET vessel atlas](https://doi.org/10.5281/zenodo.22955641) | Kucharczak F. et al. | Venous sinuses | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| [BodyParts3D](https://doi.org/10.1093/nar/gkn613) | BodyParts3D, © The Database Center for Life Science licensed under CC Attribution 4.0 International. Mitsuhashi N. et al. 2009. Nucleic Acids Research 37, D782–D785 | Arteries, pituitary gland, brachium of the superior colliculus | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
 
-## BodyParts3D（其余 63 个结构：脑干、间脑、基底核、边缘系统、脑室、视觉通路等）
+58 structures were outlined on the BigBrain sections by AI for this project. They are derived from BigBrain and fall under its licence.
 
-- BodyParts3D，© The Database Center for Life Science（DBCLS），CC BY 4.0。<https://dbarchive.biosciencedbc.jp/en/bodyparts3d/lic.html>
-- 引用：Mitsuhashi N, et al. BodyParts3D: 3D structure database for anatomical concepts. *Nucleic Acids Res.* 2009. <https://doi.org/10.1093/nar/gkn613>
-- 经 Human Atlas（<https://github.com/vinaysingh-05/human-atlas>，CC BY 4.0）整理，取自 npm 包 @dagno/anatomy-model 0.1.2。
-- 我们的改动：把这些结构从 BodyParts3D 的参考人体配准到 BigBrain 大脑（仿射 ICP + 平滑非线性变形）；露出皮层外的杏仁核、海马推回皮层内；视交叉、视神经、垂体作为一组整体对齐（保持它们在 BodyParts3D 里的相对位置），垂体顶部的短柄拉长到灰结节；视神经在离视交叉约 20 mm 处切断并封口（和离体脑标本一样）；1 级 Loop 细分。
+## Cortical area maps
 
-## v3 新增数据（全部来自 BigBrain 同一个大脑，CC BY-NC-SA 4.0）
+All 27 are Julich-Brain cytoarchitectonic maps on BigBrain, published on EBRAINS under CC BY-NC-SA 4.0.
 
-下载地址前缀：<https://ftp.bigbrainproject.org/bigbrain-ftp/BigBrainRelease.2015/>
-- `3D_Classified_Volumes/Histological_Space/nii/full_cls_100um.nii.gz`、`hemispheres_mask_100um.nii.gz`：100 µm 组织分类，用于贴合皮层、白质，提取小脑和小脑白质，计算沟底阴影。
-- `Layer_Segmentation/3D_Surfaces/PLoSBiology2020/gii/layer{0..6}_{left,right}_327680.gii.gz`：皮层六层面。引用：Wagstyl K, Larocque S, Cucurull G, et al. BigBrain 3D atlas of cortical layers: Cortical and laminar thickness gradients diverge in sensory and motor cortices. *PLoS Biol* 2020;18(4):e3000678. <https://doi.org/10.1371/journal.pbio.3000678>
-- `Hippocampus_Segmentation/gii/sub-bbhist_hemi-{L,R}_{CA1,CA2,CA3,CA4,DG,Sub}.surf.gii`：海马亚区。引用：DeKraker J, Lau JC, Ferko KM, Khan AR, Köhler S. Hippocampal subfields revealed through unfolding and unsupervised clustering of laminar and morphological features in 3D BigBrain. *NeuroImage* 2020;206:116328. <https://doi.org/10.1016/j.neuroimage.2019.116328>
-- `Surface_Parcellations/BigBrain_space/`（HCP-MMP-1.0、DKT、Economo）：皮层分区映射到 BigBrain 表面。映射工作：Lewis LB 等（BigBrain 项目发布，具体引用见该目录下 Documentation/）；原分区：Glasser MF, et al. *Nature* 2016;536:171–178（HCP-MMP1）；Klein A, Tourville J. *Front Neurosci* 2012（DKT40）；von Economo C, Koskinas GN, 1925（Scholtens 等数字化）。
-- 我们的改动：层面 Loop 细分两次后按 100 µm 分类体积沿法线贴合，中间层按内外层位移插值；小脑由分类体积提面并简化；顶点分区按最近顶点映射；计算环境光遮蔽；分块并生成粗细两级网格。
-
-## 程序
-- Electron（MIT）、three.js（MIT）、meshoptimizer 解码器（MIT）。
-
-## 范围
-
-两套数据来自两个人，深部结构是变形对齐过来的，位置大体正确，但不是 BigBrain 这个大脑本身的深部结构。本模型用于学习和展示，不能用于临床。
-
-## v4 新增数据（BigBrain 同一个大脑，CC BY-NC-SA 4.0）
-
-- `full8_400um_optbal.nii.gz`（BigBrainRelease.2015 的 3D_Volumes/Histological_Space 目录，BigBrain 400 µm 组织切片灰度体积）：用作程序里“切开”的实心切面。
-- 切面上的结构标签由我们生成：皮层按 BigBrain 表面上的 DKT 标签、白质按皮层白质面、海马按 DeKraker 亚区、其余深部结构按配准后的 BodyParts3D 网格体素化。没有标签的组织标为“脑组织（未细分）”或“深部灰质（未细分）”。
-
-## v5 新增数据（BigBrain 同一个大脑，CC BY-NC-SA 4.0）
-
-- `full8_100um_optbal.nii.gz`（BigBrainRelease.2015 的 3D_Volumes/Histological_Space 目录，BigBrain 100 µm 组织切片灰度体积）：重采样到模型坐标方向后作为切面。
-- 切面标签：灰质/白质/组织边缘按 BigBrain 100 µm 组织分类（full_cls_100um）；BodyParts3D 深部结构按 100 µm 重新体素化；皮层脑回分区、小脑与脑干分界仍来自 v4 的 400 µm 标签。
+- **hOc1**: Schiffer C, Kiwitz K, Amunts K, Dickscheid T. https://doi.org/10.25493/DGEZ-Q93
+- **hOc2**: Schiffer C, Kiwitz K, Amunts K, Dickscheid T. https://doi.org/10.25493/FVBY-84C
+- **hOc3v**: Schiffer C, Kiwitz K, Amunts K, Dickscheid T. https://doi.org/10.25493/PH0C-EKX
+- **hOc5**: Schiffer C, Kiwitz K, Amunts K, Dickscheid T. https://doi.org/10.25493/2V62-TTG
+- **hOc6**: Richter M, Amunts K, Mohlberg H, Bludau S, Eickhoff S B, Zilles K, Caspers S. https://doi.org/10.25493/B3ZK-JY4
+- **hPO1**: Richter M, Amunts K, Mohlberg H, Bludau S, Eickhoff S B, Zilles K, Caspers S. https://doi.org/10.25493/5PSE-1MV
+- **hIP4**: Richter M, Amunts K, Mohlberg H, Bludau S, Eickhoff S B, Zilles K, Caspers S. https://doi.org/10.25493/KGK5-VKP
+- **hIP5**: Richter M, Amunts K, Mohlberg H, Bludau S, Eickhoff S B, Zilles K, Caspers S. https://doi.org/10.25493/EVVV-TCJ
+- **hIP6**: Richter M, Amunts K, Mohlberg H, Bludau S, Eickhoff S B, Zilles K, Caspers S. https://doi.org/10.25493/2RAV-WSZ
+- **hIP7**: Richter M, Amunts K, Mohlberg H, Bludau S, Eickhoff S B, Zilles K, Caspers S. https://doi.org/10.25493/VP8C-5F1
+- **hIP8**: Richter M, Amunts K, Mohlberg H, Bludau S, Eickhoff S B, Zilles K, Caspers S. https://doi.org/10.25493/Q3PA-5GB
+- **MFG1**: Schiffer C, Bruno A, Amunts K, Dickscheid T. https://doi.org/10.25493/JN40-NCG
+- **MFG2**: Schiffer C, Bruno A, Amunts K, Dickscheid T. https://doi.org/10.25493/ZR6F-V8P
+- **SFS1**: Schiffer C, Bruno A, Amunts K, Dickscheid T. https://doi.org/10.25493/6M5A-JJ0
+- **SFS2**: Schiffer C, Bruno A, Amunts K, Dickscheid T. https://doi.org/10.25493/YH0A-SF6
+- **6d1**: Sigl B, Caspers S, Bludau S, Mohlberg H, Eickhoff S B, Amunts K. https://doi.org/10.25493/K0X6-KKB
+- **6d2**: Sigl B, Caspers S, Bludau S, Mohlberg H, Eickhoff S B, Amunts K. https://doi.org/10.25493/8WSN-JQ8
+- **6d3**: Sigl B, Caspers S, Bludau S, Mohlberg H, Eickhoff S B, Amunts K. https://doi.org/10.25493/B87N-ZDX
+- **6ma**: Ruan J, Bludau S, Palomero-Gallagher N, Caspers S, Mohlberg H, Eickhoff S B, Seitz R J, Amunts K. https://doi.org/10.25493/KM37-91K
+- **6mp**: Ruan J, Bludau S, Palomero-Gallagher N, Caspers S, Mohlberg H, Eickhoff S B, Seitz R J, Amunts K. https://doi.org/10.25493/FMDD-SMU
+- **STS1**: Zachlod D, Bludau S, Mohlberg H, Amunts K. https://doi.org/10.25493/4962-YCM
+- **STS2**: Zachlod D, Bludau S, Mohlberg H, Amunts K. https://doi.org/10.25493/36YT-G89
+- **TE 1.0**: Morosan P, Rademacher J, Schleicher A, Amunts K, Schormann T, Werner C, Freund H J, Zilles K. https://doi.org/10.25493/MPV4-8G
+- **TE 1.1**: Morosan P, Rademacher J, Schleicher A, Amunts K, Schormann T, Werner C, Freund H J, Zilles K. https://doi.org/10.25493/B9M6-5G8
+- **TE 1.2**: Morosan P, Rademacher J, Schleicher A, Amunts K, Schormann T, Werner C, Freund H J, Zilles K. https://doi.org/10.25493/SGGR-3GU
+- **TE 3**: Morosan P, Schleicher A, Geyer S, Amunts K, Zilles K. https://doi.org/10.25493/N127-HWS
+- **Entorhinal cortex**: Amunts K, Kedo O, Kindler M, Pieperhoff P, Mohlberg H, Shah N J, Habel U, Schneider F, Zilles K. https://doi.org/10.25493/V9S8-KVV

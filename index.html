@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Human brain in 3D</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="An interactive 3D model of one real human brain. Turn it, cut it open, look at scanned tissue down to 0.04 mm and pick out structures by name.">
+<meta name="theme-color" content="#25142c">
+<meta property="og:title" content="Human brain in 3D">
+<meta property="og:description" content="Turn it, cut it open, look at scanned tissue down to 0.04 mm and pick out structures by name.">
+<meta property="og:type" content="website">
+<meta property="og:image" content="https://octavegundersen798-hue.github.io/brain-model-3d/img/share.jpg">
+<link rel="icon" href="img/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+<link rel="preload" href="img/poster.webp" as="image">
+<script type="importmap">{"imports":{"three":"./js/vendor/three.module.min.js"}}</script>
+</head>
+<body class="viewer">
+<header>
+  <h1>Human brain in 3D</h1>
+  <p class="what">One real human brain that you can turn, cut open and explore. It has 415 structures and 386 sections of scanned tissue.</p>
+  <button type="button" id="tourgo" class="main" disabled>Take the tour</button>
+  <p class="who">A student project. The idea and direction are the student’s, and AI wrote the code. <a href="about.html">How it was made</a></p>
+</header>
+
+<main id="stage" aria-label="3D view">
+  <img id="poster" src="img/poster.webp" alt="The brain with one corner taken off. The cut faces show grey tissue, and coloured structures stand in the opening." width="1320" height="1000">
+  <canvas id="view" tabindex="0" aria-label="3D brain. Arrow keys turn it, plus and minus zoom, square brackets move the cut."></canvas>
+  <svg id="lines" aria-hidden="true"></svg>
+  <div id="labels" aria-label="Names of the parts in view"></div>
+  <div id="tip" hidden></div>
+  <svg id="compass" viewBox="-62 -56 124 112" aria-hidden="true"></svg>
+  <div id="scale" hidden><i></i><span></span></div>
+
+  <div id="load" role="status"><span id="loadtext">Loading the model</span><i><b id="loadbar"></b></i></div>
+  <p id="hint" hidden></p>
+  <div id="nogl" hidden>
+    <p>This browser can’t show 3D graphics, so here are pictures of the model. For the live version, try a current version of Chrome, Edge, Firefox or Safari.</p>
+    <figure><img src="img/pic-open.webp" alt="The brain with one corner taken off, with the names of the deep structures" loading="lazy"><figcaption>One corner taken off. The cut faces are scans of real tissue.</figcaption></figure>
+    <figure><img src="img/pic-deep.webp" alt="Deep structures inside a glass brain, with their names" loading="lazy"><figcaption>Deep structures inside a transparent surface.</figcaption></figure>
+    <figure><img src="img/pic-section.webp" alt="A section of the brain from the front, with names" loading="lazy"><figcaption>A section from the front.</figcaption></figure>
+  </div>
+
+  <div id="tools" role="toolbar" aria-label="View">
+    <button type="button" id="t-reset" title="Back to the start (R)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12a7 7 0 1 0 2.2-5.1M5 4.5V9h4.5"/></svg><span>Reset</span></button>
+    <button type="button" id="t-labels" aria-pressed="true" title="Show or hide the names (L)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7.5h7l8 0M4 12h16M4 16.5h10"/></svg><span>Names</span></button>
+    <button type="button" id="t-source" aria-pressed="false" title="Colour each part by where its shape comes from (S)"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="8" r="3.5"/><circle cx="16.5" cy="10" r="3.5"/><circle cx="10" cy="16.5" r="3.5"/></svg><span>Data sources</span></button>
+    <button type="button" id="t-full" title="Full screen (F)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg><span>Full screen</span></button>
+    <button type="button" id="t-help" title="Controls (?)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.5 9a3.5 3.5 0 1 1 5 3.200c-1 .5-1.5 1.200-1.5 2.300M12 18.200v.1"/></svg><span>Controls</span></button>
+  </div>
+  <ul id="legend" hidden aria-label="Colour by data source"></ul>
+
+  <section id="card" hidden aria-live="polite">
+    <button type="button" id="c-close" class="x" aria-label="Close">×</button>
+    <h2 id="c-name"></h2>
+    <p id="c-side"></p>
+    <p id="c-text"></p>
+    <div id="c-basis"><p><strong id="c-kind"></strong><span id="c-why"></span></p><p id="c-tint" hidden>Colour shows direction: red runs left to right, green front to back, blue up and down.</p><p id="c-src"></p></div>
+    <div id="c-actions"><button type="button" id="c-tissue">See it in the tissue</button><button type="button" id="c-zoom">Zoom in</button><button type="button" id="c-only">Show alone</button><button type="button" id="c-hide">Hide</button></div>
+  </section>
+
+  <section id="tour" hidden aria-label="Tour">
+    <button type="button" id="tour-x" class="x" aria-label="End the tour">×</button>
+    <h2 id="tour-h" tabindex="-1"></h2>
+    <p id="tour-p"></p>
+    <div class="nav"><button type="button" id="tour-back">Back</button><ol id="tour-dots" aria-hidden="true"></ol><button type="button" id="tour-next" class="main">Next</button></div>
+  </section>
+
+  <section id="cut" aria-label="Cut the brain">
+    <div class="seg" role="group" aria-label="How to cut">
+      <button type="button" data-cut="" aria-pressed="false">Closed<small>whole brain</small></button><button type="button" data-cut="c" aria-pressed="false">Corner<small>taken off</small></button><button type="button" data-cut="z" aria-pressed="false">Coronal<small>from the front</small></button><button type="button" data-cut="y" aria-pressed="false">Horizontal<small>from above</small></button><button type="button" data-cut="x" aria-pressed="false">Sagittal<small>from the side</small></button>
+    </div>
+    <div id="cutmore" hidden>
+      <div id="slides"></div>
+      <div class="opts"><button type="button" id="face">Face the section</button><button type="button" id="flip">Other side</button><label><input type="checkbox" id="deep">Cut inner parts too</label><label><input type="checkbox" id="tint">Colour the section</label></div>
+    </div>
+  </section>
+</main>
+
+<aside aria-label="Views and structures">
+  <section id="s-views">
+    <h2>Views</h2>
+    <div id="views"></div>
+    <p id="caption"></p>
+  </section>
+  <section id="s-parts">
+    <h2>Structures</h2>
+    <div class="tools">
+      <input type="search" id="find" placeholder="Search by name, e.g. hippocampus" aria-label="Search structures by name" autocomplete="off">
+      <div class="seg" role="group" aria-label="Brain surface"><span>Surface</span><button type="button" data-cortex="solid" aria-pressed="true">Solid</button><button type="button" data-cortex="glass" aria-pressed="false">Glass</button><button type="button" data-cortex="off" aria-pressed="false">Hidden</button></div>
+    </div>
+    <div id="groups"></div>
+    <p id="none" hidden>No structure has that name.</p>
+  </section>
+  <p class="foot">This is a learning model, not a medical tool. Data: <a href="about.html#data">BigBrain and other open atlases</a>, shared under CC BY-NC-SA 4.0.</p>
+</aside>
+
+<nav id="tabs" aria-label="Panels"><button type="button" data-tab="tour">Tour</button><button type="button" data-tab="views">Views</button><button type="button" data-tab="cut">Cut</button><button type="button" data-tab="parts">Structures</button></nav>
+
+<dialog id="help" aria-labelledby="help-h">
+  <button type="button" id="help-x" class="x" aria-label="Close">×</button>
+  <h2 id="help-h">Controls</h2>
+  <dl>
+    <div><dt>Turn</dt><dd>Drag, or use the arrow keys</dd></div>
+    <div><dt>Zoom</dt><dd>Scroll or pinch, or press <kbd>+</kbd> and <kbd>−</kbd></dd></div>
+    <div><dt>Move the picture</dt><dd>Drag with the right mouse button, or with two fingers</dd></div>
+    <div><dt>Name of a part</dt><dd>Click or tap it</dd></div>
+    <div><dt>Go closer to a point</dt><dd>Double-click it</dd></div>
+    <div><dt>Move the cut</dt><dd>Use the slider, or press <kbd>[</kbd> and <kbd>]</kbd></dd></div>
+    <div><dt>Shortcuts</dt><dd><kbd>R</kbd> reset, <kbd>L</kbd> names, <kbd>S</kbd> data sources, <kbd>T</kbd> tour, <kbd>F</kbd> full screen, <kbd>/</kbd> search, <kbd>Esc</kbd> close</dd></div>
+  </dl>
+</dialog>
+<noscript><p class="nojs">The 3D view needs JavaScript. <a href="about.html">Read about the project</a> instead.</p></noscript>
+<script type="module">import { start } from './js/app.js'; start().catch(e => { console.error(e); document.getElementById('loadtext').textContent = 'The model did not load. Check the connection and reload the page.'; document.getElementById('load').hidden = false; });</script>
+</body>
+</html>

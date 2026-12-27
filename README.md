@@ -1,23 +1,57 @@
-# 3D 人脑结构模型
+# Human brain in 3D
 
-一个 Windows 桌面程序，用真实解剖数据做的可交互 3D 人脑模型。可以旋转、缩放，按区域显示或隐藏结构，透明外层、逐层剥开、把各部分分开摆放，也可以在任意位置切开，看实心的组织切面。
+An interactive model of one real human brain. Turn it, cut it open, look at scanned tissue and find structures by name, all in the browser.
 
-## 内容
+**Open it: https://octavegundersen798-hue.github.io/brain-model-3d/**
 
-- 大脑皮层（含皮层六层面）、白质、小脑、海马亚区：来自 BigBrain，一名 65 岁捐献者的大脑，由 7404 张组织切片三维重建。
-- 脑干、间脑、基底核、边缘系统、脑室、视觉通路等深部结构：来自 BodyParts3D，配准到 BigBrain 大脑上。
-- 切面：BigBrain 100 µm 组织切片，切开时按需读取；切面上的结构可以悬停查看名字、单击选中。
+[![The brain with one corner taken off. Grey tissue shows on the cut faces, and the deep structures stand in the opening with their names.](img/pic-open.webp)](https://octavegundersen798-hue.github.io/brain-model-3d/)
 
-## 下载和使用
+## What it shows
 
-在 Releases 页面下载 `BrainModel3D-v5.zip`（约 1.9 GB），解压后（约 2.5 GB）打开 `BrainModel3D.exe`。解压后的文件夹里有 `使用说明.txt`。
+- 415 structures as 3D models (left and right counted separately)
+- 27 cortical areas on each side
+- 386 tissue sections, one for every millimetre in three directions, at 0.04 mm per pixel
+- Nine guided views and a short tour
 
-## 许可
+The base is [BigBrain](https://doi.org/10.1126/science.1235381), one donated human brain that researchers in Jülich and Montreal cut into 7,404 sections, stained and scanned.
 
-本模型整体按 **CC BY-NC-SA 4.0** 提供，**仅限非商业用途**，转载或改编需署名并以相同许可共享。数据来源、引用和改动说明见 [DATA-ATTRIBUTION.md](DATA-ATTRIBUTION.md)。
+## Who made it
 
-- BigBrain：© BigBrain Project，CC BY-NC-SA 4.0。Amunts K, et al. *Science* 2013;340:1472–1475.
-- BodyParts3D：© The Database Center for Life Science，CC BY 4.0。Mitsuhashi N, et al. *Nucleic Acids Res.* 2009.
-- 程序：Electron、three.js、meshoptimizer（MIT）。
+This is a student project. The idea and the direction are mine: I decided to build a detailed model instead of a quick, light one, set the priorities, tried the first desktop version, rejected it, and asked for a direct way to look inside and choose a region.
 
-本模型用于学习和展示，不能用于临床。深部结构来自另一个人体并经变形对齐，位置大体正确，但不是 BigBrain 这个大脑本身的深部结构。
+An AI system, Claude by Anthropic, wrote all of the code, found and processed the data, outlined 58 structures on the BigBrain sections, compared the results with the sections and drafted the text. I did not write the code, and I have not checked the anatomical borders myself. No anatomist has reviewed the model.
+
+## Limits
+
+This is a model for learning, not a medical tool. Of the 415 structures, 96 were mapped on this brain by researchers and 58 were outlined on it by AI. The other 261 are approximate: 150 come from average-brain atlases and 111 from another person.
+
+- It is one brain, from a 65-year-old man. Other brains differ, and cutting and mounting the sections stretched and tore some tissue.
+- The approximate parts show roughly where a structure lies, not its exact border in this brain. This holds for the thalamic nuclei, most brainstem nuclei, the fibre tracts, the venous sinuses and the arteries.
+- Some borders are conventions, because the tissue shows no clear edge there. Examples are the top and bottom of the internal capsule and the flat edges of the hypothalamus.
+- Some parts are incomplete: the lower part of the claustrum, the optic nerves and the front of the superior sagittal sinus. Only 27 areas of the cortex are named on each side.
+
+## Run it on your own computer
+
+It is a static website with no build step. It needs a local web server, because browsers do not load the data files from a plain folder:
+
+```
+python3 -m http.server
+```
+
+Then open http://localhost:8000. You need a current browser with WebGL 2.
+
+## Files
+
+| Path | What it is |
+| --- | --- |
+| `index.html`, `about.html`, `style.css` | The two pages |
+| `js/` | Page code (`app.js`), 3D drawing (`scene.js`), names on the picture (`labels.js`), guided views (`views.js`), libraries (`vendor/`) |
+| `data/model.json` | Names, sources and descriptions |
+| `data/*.bin` | Compressed 3D models |
+| `data/slices_*.bin`, `data/full_*.bin` | Tissue sections, small and full size, several to a file |
+| `img/` | Pictures of the views |
+| `DATA-ATTRIBUTION.md` | Sources, credits and licences |
+
+## Licence
+
+[CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/), because the main data sources use it. You may use and change this work for non-commercial purposes if you credit the sources and share your version under the same licence. The libraries and the typeface have their own licences, see `LICENSE.md`.
