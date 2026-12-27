@@ -2,9 +2,9 @@
 
 An interactive model of one real human brain. Turn it, cut it open, look at scanned tissue and find structures by name, all in the browser.
 
-**Open it: https://octavegundersen798-hue.github.io/brain-model-3d/**
+**Open it: https://siyuanchen2008.github.io/brain-model-3d/**
 
-[![The brain with one corner taken off. Grey tissue shows on the cut faces, and the deep structures stand in the opening with their names.](img/pic-open.webp)](https://octavegundersen798-hue.github.io/brain-model-3d/)
+[![The brain with one corner taken off. Grey tissue shows on the cut faces, and the deep structures stand in the opening with their names.](img/pic-open.webp)](https://siyuanchen2008.github.io/brain-model-3d/)
 
 ## What it shows
 
